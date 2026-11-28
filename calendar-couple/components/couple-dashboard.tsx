@@ -278,6 +278,8 @@ export function CoupleDashboard() {
   const [isSavingDetails, setIsSavingDetails] = useState(false);
   const [isCreatingEvent, setIsCreatingEvent] = useState(false);
   const [deletingEventId, setDeletingEventId] = useState<string | null>(null);
+  // 삭제 확인 대기 중인 일정. 실수로 한 번 눌러 지워지지 않도록 2단계로 받는다.
+  const [confirmingDeleteId, setConfirmingDeleteId] = useState<string | null>(null);
 
   useEffect(() => {
     setNewEventDate(selectedDate);
@@ -527,6 +529,7 @@ export function CoupleDashboard() {
       return;
     }
 
+    setConfirmingDeleteId(null);
     setDeletingEventId(eventId);
     setEventFeedback(null);
 
@@ -917,14 +920,36 @@ export function CoupleDashboard() {
                       >
                         수정
                       </button>
-                      <button
-                        className="ghost-button"
-                        disabled={deletingEventId === event.id}
-                        onClick={() => handleEventDelete(event.id)}
-                        type="button"
-                      >
-                        {deletingEventId === event.id ? "삭제 중..." : "삭제"}
-                      </button>
+                      {confirmingDeleteId === event.id ? (
+                        <div className="delete-confirm" role="group" aria-label="일정 삭제 확인">
+                          <span>정말 삭제할까요?</span>
+                          <button
+                            className="danger-button"
+                            onClick={() => handleEventDelete(event.id)}
+                            type="button"
+                          >
+                            삭제
+                          </button>
+                          {/* 포커스는 안전한 쪽(취소)에 — Enter 연타로 지워지지 않게 */}
+                          <button
+                            className="ghost-button"
+                            onClick={() => setConfirmingDeleteId(null)}
+                            type="button"
+                            autoFocus
+                          >
+                            취소
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          className="ghost-button"
+                          disabled={deletingEventId === event.id}
+                          onClick={() => setConfirmingDeleteId(event.id)}
+                          type="button"
+                        >
+                          {deletingEventId === event.id ? "삭제 중..." : "삭제"}
+                        </button>
+                      )}
                     </div>
                     {event.note ? <p className="event-note">{event.note}</p> : null}
                   </article>

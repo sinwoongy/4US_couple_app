@@ -20,6 +20,13 @@ interface Props {
   getSidoVisitCount: (code: string) => number;
   getSigunguVisitCount: (code: string) => number;
   onSigunguSelect: (sigunguCode: string, sigunguName: string, sidoName: string) => void;
+  // 방문 기록이 바뀔 때만 달라지는 값. 바뀌면 GeoJSON 레이어를 다시 만들어
+  // 이름표·툴팁·호버 스타일이 최신 방문 횟수를 반영하게 한다.
+  visitKey: string;
+  // 외부(검색 탭)에서 특정 시·도로 들어가 달라는 일회성 요청. nonce로 같은 코드도 재요청 가능.
+  focusSido?: { code: string; nonce: number } | null;
+  // 요청을 처리한 뒤 호출 — 이후 수동 "전국 지도로" 리셋이 덮어써지지 않게 한다
+  onFocusConsumed?: () => void;
 }
 
 function MapResetButton({
@@ -102,6 +109,9 @@ export default function KoreaMapInner({
   getSidoVisitCount,
   getSigunguVisitCount,
   onSigunguSelect,
+  visitKey,
+  focusSido,
+  onFocusConsumed,
 }: Props) {
   const [sidoGeoJSON, setSidoGeoJSON] = useState<GeoJsonObject | null>(null);
   const [sigunguGeoJSON, setSigunguGeoJSON] = useState<GeoJsonObject | null>(null);
@@ -144,6 +154,17 @@ export default function KoreaMapInner({
     const props = feature.properties as GeoFeatureProperties;
     setSelectedSido({ code: props.code, name: props.name, feature });
   };
+
+  // 외부 포커스 요청: sido.json 로딩이 끝난 뒤 시·도 클릭과 동일하게 선택
+  useEffect(() => {
+    if (!focusSido || !sidoGeoJSON) return;
+    const found = (sidoGeoJSON as GeoJSON.FeatureCollection).features.find(
+      (f) => (f.properties as GeoFeatureProperties).code === focusSido.code,
+    );
+    if (found) handleSidoClick(found as Feature);
+    onFocusConsumed?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusSido, sidoGeoJSON]);
 
   const handleReset = () => {
     setSelectedSido(null);
@@ -256,12 +277,22 @@ export default function KoreaMapInner({
         <SetMaxBounds feature={selectedSido?.feature ?? null} />
 
         {!selectedSido && sidoGeoJSON && (
-          <GeoJSON key="sido" data={sidoGeoJSON} style={sidoStyle} onEachFeature={onEachSido} />
+          /*
+           * react-leaflet의 GeoJSON은 onEachFeature를 레이어 생성 시 한 번만 실행한다.
+           * 그래서 이름표 글자색, "N번 방문" 툴팁, 호버 해제 시 스타일이 처음 값에
+           * 고정된다. visitKey를 key에 넣어 방문 기록이 바뀌면 레이어를 새로 만든다.
+           */
+          <GeoJSON
+            key={`sido-${visitKey}`}
+            data={sidoGeoJSON}
+            style={sidoStyle}
+            onEachFeature={onEachSido}
+          />
         )}
 
         {selectedSido && filteredSigungu && (
           <GeoJSON
-            key={`sigungu-${selectedSido.code}`}
+            key={`sigungu-${selectedSido.code}-${visitKey}`}
             data={filteredSigungu}
             style={sigunguStyle}
             onEachFeature={onEachSigungu}

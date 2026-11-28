@@ -560,7 +560,8 @@ button {
 
 .primary-button,
 .secondary-button,
-.ghost-button {
+.ghost-button,
+.danger-button {
   border: 0;
   border-radius: 999px;
   padding: 12px 18px;
@@ -1026,7 +1027,8 @@ button {
   /* 터치 타깃 최소 44px */
   .primary-button,
   .secondary-button,
-  .ghost-button {
+  .ghost-button,
+  .danger-button {
     min-height: 44px;
     padding: 12px 16px;
   }
@@ -1275,4 +1277,327 @@ button {
     gap: 10px;
     padding: 12px 14px;
   }
+}
+
+/* ── 일정 삭제 확인 (2단계) ──────────────────────────────────── */
+.delete-confirm {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.delete-confirm span {
+  font-size: 0.85rem;
+  color: var(--primary-strong);
+  font-weight: 600;
+}
+
+.danger-button {
+  background: #c2412d;
+  border: 1px solid #c2412d;
+  color: white;
+}
+
+.danger-button:hover {
+  background: #a83524;
+  transform: translateY(-1px);
+}
+
+@media (max-width: 768px) {
+  /* 좁은 화면에선 확인 영역을 다음 줄 전체 폭으로 내려 제목·수정 버튼이 찌그러지지 않게 */
+  .event-item-header {
+    flex-wrap: wrap;
+  }
+
+  .event-item-header > div:first-child {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .delete-confirm {
+    flex-basis: 100%;
+    padding-top: 10px;
+    border-top: 1px dashed var(--line);
+  }
+
+  .delete-confirm span {
+    margin-right: auto;
+  }
+}
+
+/* ══ 여행 검색 (TripSearch) ══════════════════════════════════════
+ * 지도 우상단 플로팅 버튼 + 지도 위에 뜨는 검색 패널(PC: 좌측 도킹 / 모바일: 전체 덮개)
+ */
+.trip-search-fab {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 1000;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 16px;
+  border: 1px solid #E0E7FF;
+  border-radius: 999px;
+  background: #fff;
+  color: #4F46E5;
+  font-size: 0.88rem;
+  font-weight: 600;
+  box-shadow: 0 4px 10px rgba(15, 23, 42, 0.12);
+  cursor: pointer;
+}
+.trip-search-fab:hover { background: #EEF2FF; }
+.trip-search-fab-badge {
+  min-width: 18px; padding: 0 5px; border-radius: 999px;
+  background: #4F46E5; color: #fff; font-size: 0.72rem; line-height: 18px; text-align: center;
+}
+/* PC: 기록 패널(384px)이 열리면 그만큼 왼쪽으로 비킨다 */
+.map-wrapper.sheet-open .trip-search-fab { right: 400px; }
+/* PC: 검색 패널이 열리면 좌상단 컨트롤을 패널 오른쪽으로 옮기고 줌은 숨긴다 */
+.map-wrapper.search-open .map-reset-button-wrap { left: 412px; }
+.map-wrapper.search-open .leaflet-control-zoom { display: none; }
+/* 검색 패널이 열리면 지도 가용 폭이 좁아져 리셋 버튼·배지·검색 버튼이 한 줄에 겹친다.
+   배지를 리셋 버튼 아래 줄로 내린다. (모바일은 검색 패널이 지도를 덮으므로 영향 없음) */
+@media (min-width: 769px) {
+  .map-wrapper.search-open .map-sido-badge {
+    top: 60px;
+    left: 412px;
+    transform: none;
+    max-width: calc(100% - 424px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+.trip-search-panel {
+  display: none;
+  position: absolute;
+  top: 0; left: 0; bottom: 0;
+  width: 400px;
+  max-width: calc(100% - 24px);
+  z-index: 1001;
+  flex-direction: column;
+  background: #fff;
+  border-right: 1px solid #e5e7eb;
+  box-shadow: 8px 0 30px rgba(15, 23, 42, 0.14);
+  color: #1e293b;
+}
+.trip-search-panel.open { display: flex; animation: trip-search-slide-in 0.22s ease-out; }
+@keyframes trip-search-slide-in {
+  from { transform: translateX(-24px); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+.trip-search-panel-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 14px 16px 6px;
+}
+.trip-search-panel-head h2 { margin: 0; font-size: 1.05rem; color: #1e293b; }
+.trip-search-close {
+  width: 36px; height: 36px; border: 0; border-radius: 10px;
+  background: transparent; color: #64748b; font-size: 1.5rem; line-height: 1; cursor: pointer;
+}
+.trip-search-close:hover { background: #F1F5F9; }
+.trip-search-body {
+  flex: 1; min-height: 0; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 6px 16px 20px;
+}
+.trip-search-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+.trip-search-summary-count { font-size: 0.9rem; color: #64748b; }
+.trip-search-summary-count strong { color: #4F46E5; font-size: 1rem; }
+.trip-search-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.trip-search-chip {
+  padding: 4px 10px; border: 1px solid #C7D2FE; border-radius: 999px;
+  background: #EEF2FF; color: #4338ca; font-size: 0.8rem; cursor: pointer;
+}
+.trip-search-chip:hover { background: #E0E7FF; }
+.trip-search-reset {
+  padding: 4px 8px; border: 0; background: transparent;
+  color: #64748b; font-size: 0.8rem; text-decoration: underline; cursor: pointer;
+}
+
+/* 기간 버튼 + 달력 팝오버 */
+.trip-search-period { position: relative; }
+.trip-search-period-btn {
+  display: flex; align-items: center;
+  border: 1px solid #C7D2FE; border-radius: 12px; background: #fff; overflow: hidden;
+}
+.trip-search-period-btn.set { background: #EEF2FF; border-color: #6366F1; }
+.trip-search-period-main {
+  flex: 1; min-height: 42px; padding: 0 14px; border: 0; background: transparent;
+  color: #4338ca; font: inherit; font-weight: 600; font-size: 0.92rem; text-align: left; cursor: pointer;
+}
+.trip-search-period-clear {
+  width: 40px; min-height: 42px; border: 0; background: transparent;
+  color: #64748b; font-size: 1.2rem; cursor: pointer;
+}
+.trip-search-cal-pop {
+  position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 5;
+  padding: 12px; background: #fff; border: 1px solid #e5e7eb; border-radius: 14px;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.2);
+}
+.trip-search-cal-hint { margin: 0 0 8px; font-size: 0.85rem; font-weight: 600; color: #4338ca; }
+.trip-search-cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.trip-search-cal-head strong { font-size: 0.95rem; }
+.trip-search-cal-head button {
+  width: 36px; height: 36px; border: 1px solid #e5e7eb; border-radius: 10px;
+  background: #fff; color: #4F46E5; font-size: 1.2rem; cursor: pointer;
+}
+.trip-search-cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.trip-search-cal-weekday { text-align: center; font-size: 0.75rem; color: #64748b; padding: 4px 0; }
+.trip-search-cal-weekday.sunday { color: #dc2626; }
+.trip-search-cal-day {
+  position: relative; aspect-ratio: 1 / 1; min-height: 34px;
+  border: 0; border-radius: 10px; background: transparent;
+  color: #1e293b; font-size: 0.85rem; cursor: pointer;
+}
+.trip-search-cal-day:hover { background: #F1F5F9; }
+.trip-search-cal-day.sunday { color: #dc2626; }
+.trip-search-cal-day.outside { opacity: 0.4; }
+.trip-search-cal-day.today { outline: 1px dashed #6366F1; outline-offset: -2px; }
+.trip-search-cal-day.has-trip { background: #E0E7FF; font-weight: 600; }
+.trip-search-cal-day.multi { background: #C7D2FE; }
+/* 선택 범위는 옅게 칠하고, 여행 간 날은 아래 점으로 표시해 범위 안에서도 구분되게 한다 */
+.trip-search-cal-day { position: relative; }
+.trip-search-cal-day.has-trip::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  width: 5px;
+  height: 5px;
+  margin-left: -2.5px;
+  border-radius: 50%;
+  background: #4F46E5;
+}
+.trip-search-cal-day.in-range { background: #EEF2FF; color: #1e1b4b; }
+.trip-search-cal-day.in-range.has-trip { background: #C7D2FE; }
+.trip-search-cal-day.edge { background: #4F46E5; color: #fff; }
+.trip-search-cal-day.edge.has-trip::after { background: #fff; }
+.trip-search-cal-badge {
+  position: absolute; top: 1px; right: 3px;
+  font-style: normal; font-size: 0.62rem; font-weight: 700; color: #4338ca;
+}
+.trip-search-cal-day.edge .trip-search-cal-badge { color: #fff; }
+.trip-search-presets { display: flex; gap: 6px; margin-top: 10px; }
+.trip-search-presets button, .trip-search-rating-btns button {
+  flex: 1; min-height: 36px; border: 1px solid #C7D2FE; border-radius: 10px;
+  background: #fff; color: #4338ca; font-size: 0.82rem; cursor: pointer;
+}
+.trip-search-presets button:hover { background: #EEF2FF; }
+.trip-search-presets button.cancel { border-color: #e5e7eb; color: #64748b; }
+
+/* 여행지 필터 */
+.trip-search-field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.trip-search-panel label { display: flex; flex-direction: column; gap: 4px; font-size: 0.78rem; color: #64748b; min-width: 0; }
+.trip-search-panel input, .trip-search-panel select {
+  width: 100%; min-height: 40px; padding: 0 10px;
+  border: 1px solid #e5e7eb; border-radius: 10px; background: #fff;
+  color: #1e293b; font: inherit; font-size: 0.9rem;
+}
+.trip-search-panel input:focus, .trip-search-panel select:focus { outline: 2px solid #C7D2FE; border-color: #6366F1; }
+.trip-search-panel select:disabled { background: #F8FAFC; color: #94a3b8; }
+.trip-search-detail-toggle {
+  display: inline-flex; align-items: center; gap: 6px; align-self: flex-start;
+  min-height: 36px; padding: 0 12px; border: 1px solid #E0E7FF; border-radius: 10px;
+  background: #F8FAFF; color: #4F46E5; font-size: 0.85rem; font-weight: 600; cursor: pointer;
+}
+.trip-search-filter-badge {
+  min-width: 18px; padding: 0 5px; border-radius: 999px;
+  background: #4F46E5; color: #fff; font-size: 0.72rem; line-height: 18px; text-align: center;
+}
+.trip-search-detail-filters { display: flex; flex-direction: column; gap: 12px; padding: 4px 2px; }
+.trip-search-label { display: block; margin-bottom: 6px; font-size: 0.78rem; color: #64748b; }
+.trip-search-rating-btns { display: flex; gap: 6px; }
+.trip-search-rating-btns button.on { background: #4F46E5; border-color: #4F46E5; color: #fff; }
+.trip-search-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.trip-search-tag {
+  padding: 5px 10px; border: 1px solid #C7D2FE; border-radius: 999px;
+  background: #fff; color: #4338ca; font-size: 0.82rem; cursor: pointer;
+}
+.trip-search-tag small { opacity: 0.7; }
+.trip-search-tag.on { background: #4F46E5; border-color: #4F46E5; color: #fff; }
+
+/* 결과 목록 */
+.trip-search-results-head { display: flex; justify-content: flex-end; }
+.trip-search-results-head select { width: auto; min-width: 110px; }
+.trip-search-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.trip-search-item {
+  background: #fff; border: 1px solid #e5e7eb; border-radius: 14px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04); overflow: hidden;
+}
+.trip-search-item.expanded { border-color: #C7D2FE; box-shadow: 0 4px 14px rgba(79, 70, 229, 0.12); }
+.trip-search-item-head {
+  display: block; width: 100%; padding: 12px 14px; text-align: left;
+  border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer;
+}
+.trip-search-item-head:hover { background: #F8FAFF; }
+.trip-search-item-top { display: flex; justify-content: space-between; gap: 8px; }
+.trip-search-item-date { font-size: 0.8rem; color: #64748b; }
+.trip-search-rating { color: #f59e0b; font-weight: 700; font-size: 0.85rem; }
+.trip-search-item-region { margin-top: 4px; font-weight: 700; color: #1e293b; }
+.trip-search-item-places { margin-top: 2px; font-size: 0.85rem; color: #64748b; overflow-wrap: anywhere; }
+.trip-search-item-tagcount { color: #6366F1; }
+.trip-search-detail {
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 4px 14px 14px; border-top: 1px solid #EEF2FF; font-size: 0.9rem;
+}
+.trip-search-detail-row { display: flex; gap: 10px; align-items: flex-start; padding-top: 10px; }
+.trip-search-detail-label { flex: 0 0 40px; font-size: 0.78rem; color: #64748b; padding-top: 2px; }
+.trip-search-impression { white-space: pre-wrap; overflow-wrap: anywhere; }
+.trip-search-place-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.trip-search-place {
+  padding: 4px 10px; border-radius: 999px; background: #EEF2FF;
+  color: #4338ca; font-size: 0.85rem; text-decoration: none;
+}
+.trip-search-place:hover { background: #E0E7FF; }
+.trip-search-tag-static { padding: 4px 10px; border-radius: 999px; background: #F1F5F9; color: #475569; font-size: 0.82rem; }
+.trip-search-map-btn {
+  align-self: flex-start; min-height: 40px; padding: 0 16px;
+  border: 0; border-radius: 10px; background: #4F46E5; color: #fff;
+  font-weight: 600; cursor: pointer;
+}
+.trip-search-map-btn:hover { background: #4338ca; }
+.trip-search-empty {
+  margin: 16px; padding: 40px 16px; text-align: center; color: #64748b;
+  background: #fff; border: 1px dashed #C7D2FE; border-radius: 16px;
+}
+.trip-search-empty-icon { font-size: 2.2rem; margin-bottom: 8px; }
+.trip-search-empty p { margin: 4px 0; }
+.trip-search-empty .sub { font-size: 0.88rem; }
+.trip-search-empty .trip-search-map-btn { margin: 12px auto 0; }
+
+@media (max-width: 768px) {
+  /* 아이콘만 있는 44px 원형 버튼 */
+  .trip-search-fab {
+    top: 10px; right: 10px;
+    width: 44px; height: 44px; padding: 0; justify-content: center; font-size: 1.1rem;
+  }
+  .trip-search-fab-label { display: none; }
+  .trip-search-fab-badge { position: absolute; top: -4px; right: -4px; }
+  .map-wrapper.sheet-open .trip-search-fab { right: 10px; }
+  /* 시·도 배지: 좌측 "전국 지도로" 버튼과 우측 검색 버튼 사이 */
+  .map-sido-badge {
+    right: 64px;
+    max-width: calc(100% - 128px - 54px);
+  }
+  .map-wrapper.search-open .map-reset-button-wrap { left: 10px; }
+
+  /* 패널은 지도 전체를 덮는다 (기록 바텀시트 z 1500보다 아래) */
+  .trip-search-panel { inset: 0; width: auto; max-width: none; z-index: 1400; border-right: 0; box-shadow: none; }
+  .trip-search-close { width: 44px; height: 44px; }
+  .trip-search-panel-head { padding: 8px 8px 4px 16px; }
+  .trip-search-body { padding: 6px 12px 20px; }
+  .trip-search-panel input, .trip-search-panel select { min-height: 44px; font-size: 16px; }
+  .trip-search-period-main, .trip-search-period-clear { min-height: 44px; }
+  .trip-search-cal-head button { width: 44px; height: 44px; }
+  .trip-search-cal-day { min-height: 40px; }
+  .trip-search-presets button, .trip-search-rating-btns button, .trip-search-tag, .trip-search-detail-toggle { min-height: 44px; }
+  .trip-search-chip, .trip-search-reset { min-height: 36px; }
+  .trip-search-item-head { min-height: 44px; }
+  .trip-search-map-btn { min-height: 44px; }
 }
