@@ -1,9 +1,68 @@
-@import "tailwindcss/utilities";
+/*
+ * Tailwind v4 — theme + utilities만 로드하고 preflight(리셋)는 제외한다.
+ * preflight를 넣으면 기존 웜톤 커스텀 CSS가 초기화되므로 의도적으로 뺀 것.
+ * theme.css 없이 utilities만 임포트하면 --spacing / --color-* / --radius-* 등
+ * 테마 변수에 의존하는 유틸리티(px-6, rounded-xl, text-sm, bg-indigo-600 ...)가
+ * 전부 생성되지 않는다. TripCard / AddTripModal 이 이 유틸리티에 의존한다.
+ */
+@layer theme, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
 
 /* ── 지도 컴포넌트 레이아웃 (Tailwind 미적용 fallback) ──────────── */
 .map-wrapper {
   position: relative;
   width: 100%;
+  /* PC: 뷰포트에서 헤더/탭 영역을 뺀 높이 */
+  height: calc(100vh - 200px);
+  min-height: 500px;
+}
+
+/* 지도 위 에러 토스트 */
+.map-error-toast {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1400;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: min(400px, calc(100% - 32px));
+  background: #fee2e2;
+  border: 1px solid #fca5a5;
+  border-radius: 8px;
+  padding: 10px 16px;
+  font-size: 13px;
+  color: #991b1b;
+}
+
+.map-error-toast button {
+  margin-left: auto;
+  background: none;
+  border: none;
+  color: #991b1b;
+  font-weight: 700;
+}
+
+/* 바텀시트 드래그 핸들 — 모바일에서만 노출 */
+.map-sheet-handle {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 0 6px;
+  cursor: grab;
+  /* 세로 드래그를 스크롤에 뺏기지 않도록 */
+  touch-action: none;
+}
+
+.map-sheet-handle span {
+  display: block;
+  width: 40px;
+  height: 4px;
+  border-radius: 999px;
+  background: #d1d5db;
 }
 
 .map-records-panel {
@@ -116,7 +175,8 @@
 .map-reset-button-wrap {
   position: absolute;
   top: 16px;
-  left: 16px;
+  /* Leaflet 줌 컨트롤(좌상단 10px, 약 34px 폭)과 겹치지 않도록 오른쪽으로 비켜둔다 */
+  left: 58px;
   z-index: 1000;
 }
 
@@ -244,6 +304,16 @@
   animation: slide-in 0.25s ease-out;
 }
 
+/* 모바일 바텀시트 등장 */
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
 :root {
   --bg: #f6efe7;
   --bg-accent: #fce4db;
@@ -354,6 +424,29 @@ button {
   display: block;
   font-size: 1.5rem;
   margin-top: 8px;
+}
+
+/* ── 탭 네비게이션 ────────────────────────────────────────────── */
+.tab-nav {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.tab-button {
+  padding: 10px 24px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--text);
+  font-weight: 700;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.tab-button.active {
+  background: var(--primary);
+  color: white;
+  border-color: transparent;
 }
 
 .dashboard-grid {
@@ -663,6 +756,30 @@ button {
   align-content: start;
 }
 
+/*
+ * 모바일용 일정 요약 점.
+ * pill 마크업과 함께 항상 렌더되고, 브레이크포인트에 따라 CSS로 한쪽만 노출한다.
+ * (JS로 화면 폭을 재면 SSR 하이드레이션 불일치가 생기므로 CSS로 전환)
+ */
+.day-dots {
+  display: none;
+  gap: 3px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.day-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--event-color);
+}
+
+.day-dot.more {
+  background: var(--muted);
+  opacity: 0.5;
+}
+
 .event-pill {
   border-radius: 16px;
   padding: 6px 10px;
@@ -776,6 +893,13 @@ button {
   color: #315f9e;
 }
 
+/* ══════════════════════════════════════════════════════════════
+ * 반응형 — 브레이크포인트
+ *   ~980px : 태블릿. 2단 그리드를 1단으로.
+ *   ~768px : 모바일. 세로형 전용 레이아웃으로 전환.
+ * ══════════════════════════════════════════════════════════════ */
+
+/* ── 태블릿 ─────────────────────────────────────────────────── */
 @media (max-width: 980px) {
   .hero-grid,
   .dashboard-grid {
@@ -787,41 +911,317 @@ button {
     width: 100%;
     margin-bottom: 14px;
   }
+
+  /*
+   * 1단으로 접힐 때 DOM 순서(커플정보 → DayView → 캘린더 → 전체일정)는
+   * 세로 화면에서 부자연스럽다. 컬럼 래퍼를 display:contents로 풀어
+   * 각 패널을 dashboard-grid의 직접 자식으로 만든 뒤 order로 재배치한다.
+   */
+  .side-column,
+  .main-column {
+    display: contents;
+  }
+
+  .calendar-card {
+    order: 1;
+  }
+  .feedback-banner {
+    order: 2;
+  }
+  .panel-dayview {
+    order: 3;
+  }
+  .panel-allevents {
+    order: 4;
+  }
+  .panel-couple {
+    order: 5;
+  }
 }
 
-@media (max-width: 720px) {
+/* ── 모바일(세로형) ─────────────────────────────────────────── */
+@media (max-width: 768px) {
   .page-shell {
-    width: min(100% - 20px, 100%);
-    padding-top: 20px;
+    width: 100%;
+    padding: 16px 12px calc(40px + env(safe-area-inset-bottom));
   }
 
   .hero-card,
   .panel,
   .calendar-card {
-    border-radius: 22px;
-    padding: 18px;
+    border-radius: 20px;
+    padding: 16px;
   }
 
-  .field-grid.two-col,
+  .hero-card {
+    margin-bottom: 14px;
+  }
+
+  /* 히어로는 모바일에서 압축 — 지도/캘린더에 세로 공간을 양보한다 */
+  .hero-title {
+    font-size: 1.9rem;
+  }
+
+  .hero-description {
+    display: none;
+  }
+
+  .hero-grid {
+    gap: 14px;
+  }
+
   .hero-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .stat-card {
+    padding: 12px;
+    border-radius: 16px;
+  }
+
+  .stat-card span {
+    font-size: 0.78rem;
+  }
+
+  .stat-card strong {
+    font-size: 1.05rem;
+    margin-top: 4px;
+  }
+
+  .field-grid.two-col {
     grid-template-columns: 1fr;
   }
 
-  .calendar-grid {
+  .dashboard-grid {
+    gap: 14px;
+  }
+
+  /* 탭바를 상단에 고정 — 스크롤해도 캘린더/지도 전환이 항상 손에 닿게 */
+  .tab-nav {
+    position: sticky;
+    top: 0;
+    z-index: 1200;
+    gap: 6px;
+    margin: 0 -12px 14px;
+    padding: 8px 12px;
+    background: color-mix(in srgb, var(--bg) 90%, transparent);
+    backdrop-filter: blur(10px);
+  }
+
+  .tab-button {
+    flex: 1;
+    min-height: 46px;
+    padding: 12px 8px;
+    font-size: 0.95rem;
+  }
+
+  /* iOS는 16px 미만 입력 필드에 포커스하면 화면을 자동 확대한다 */
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+
+  /* 터치 타깃 최소 44px */
+  .primary-button,
+  .secondary-button,
+  .ghost-button {
+    min-height: 44px;
+    padding: 12px 16px;
+  }
+
+  .actions-row {
     gap: 8px;
   }
 
   .calendar-header {
+    flex-direction: column;
     align-items: stretch;
+    gap: 10px;
   }
 
   .calendar-actions {
-    justify-content: flex-start;
+    justify-content: stretch;
     margin-top: 0;
   }
 
+  .calendar-actions .ghost-button {
+    flex: 1;
+    padding: 12px 4px;
+    font-size: 0.88rem;
+  }
+
+  /* ── 캘린더: 일정 pill 대신 점 요약 ───────────────────────── */
+  .calendar-grid {
+    gap: 4px;
+  }
+
+  .weekday {
+    padding: 6px 0;
+    font-size: 0.78rem;
+    border-radius: 10px;
+  }
+
   .day-cell {
-    height: 120px;
-    padding: 10px;
+    height: auto;
+    aspect-ratio: 1 / 1;
+    padding: 5px 2px;
+    border-radius: 12px;
+    gap: 3px;
+    justify-items: center;
+  }
+
+  .day-cell-header {
+    justify-content: center;
+  }
+
+  .day-number {
+    font-size: 0.9rem;
+  }
+
+  /* 40px 남짓한 칸에는 공휴일명이 들어가지 않는다. 날짜 색상(빨강)으로 대체 */
+  .holiday-label {
+    display: none;
+  }
+
+  .day-events {
+    display: none;
+  }
+
+  .day-dots {
+    display: flex;
+  }
+
+  /* ── 여행 지도 ─────────────────────────────────────────────── */
+  .map-wrapper {
+    /* dvh: 모바일 브라우저 주소창 유무에 따라 실제 보이는 높이로 맞춰짐 */
+    height: calc(100dvh - 120px);
+    min-height: 380px;
+  }
+
+  /* 핀치 줌으로 대체 — 좁은 화면에서 좌상단 공간을 아낀다 */
+  .leaflet-control-zoom {
+    display: none;
+  }
+
+  .map-reset-button-wrap {
+    top: 10px;
+    left: 10px;
+  }
+
+  /*
+   * 좁은 화면에서 가운데 정렬하면 좌상단 "← 전국 지도로" 버튼(약 100px)과 겹친다.
+   * 오른쪽 정렬로 옮기고, 버튼 폭+여백(약 128px)만큼 비워둔다.
+   */
+  .map-sido-badge {
+    top: 14px;
+    left: auto;
+    right: 10px;
+    transform: none;
+    font-size: 11px;
+    padding: 6px 12px;
+    max-width: calc(100% - 128px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .map-legend {
+    bottom: 12px;
+    right: 8px;
+    padding: 8px 10px;
+  }
+
+  .map-legend-list {
+    flex-direction: row;
+    flex-wrap: wrap;
+    max-width: 148px;
+    gap: 5px 8px;
+  }
+
+  .map-legend-dot {
+    width: 11px;
+    height: 11px;
+  }
+
+  /* 바텀시트가 열리면 범례는 가려지므로 숨긴다 */
+  .map-wrapper.sheet-open .map-legend {
+    display: none;
+  }
+
+  /* ── 기록 패널 → 바텀시트 ─────────────────────────────────── */
+  .map-records-panel {
+    position: fixed;
+    inset: auto 0 0 0;
+    width: 100%;
+    /* --sheet-h는 드래그 중 JS가 px로 덮어쓴다. 이 미디어쿼리 안에서만 참조 */
+    height: var(--sheet-h, 58dvh);
+    max-height: 92dvh;
+    z-index: 1500;
+    border-left: none;
+    border-top: 1px solid #e5e7eb;
+    border-radius: 22px 22px 0 0;
+    animation: sheet-up 0.28s ease-out;
+    transition: height 0.25s ease;
+  }
+
+  /* 드래그 중에는 손가락을 그대로 따라가야 하므로 전환/등장 효과 제거 */
+  .map-records-panel.dragging {
+    transition: none;
+    animation: none;
+  }
+
+  .map-sheet-handle {
+    display: flex;
+  }
+
+  .map-records-panel-header {
+    padding: 4px 18px 14px;
+  }
+
+  .map-records-panel-body {
+    padding: 14px 18px;
+  }
+
+  .map-records-panel-footer {
+    padding: 12px 18px calc(12px + env(safe-area-inset-bottom));
+  }
+
+  /* ── 기록 추가/수정 모달 → 바텀시트 ───────────────────────── */
+  .map-modal-overlay {
+    align-items: flex-end;
+  }
+
+  .map-modal-box {
+    margin: 0;
+    max-width: 100%;
+    max-height: 94dvh;
+    border-radius: 22px 22px 0 0;
+    animation: sheet-up 0.28s ease-out;
+  }
+
+  .map-modal-header {
+    border-radius: 22px 22px 0 0;
+    padding: 18px 18px 14px;
+  }
+
+  .map-modal-footer {
+    border-radius: 0;
+    padding: 14px 18px calc(16px + env(safe-area-inset-bottom));
+  }
+}
+
+/* 아주 좁은 화면(360px 이하) 미세 조정 */
+@media (max-width: 360px) {
+  .hero-title {
+    font-size: 1.6rem;
+  }
+
+  .day-number {
+    font-size: 0.82rem;
+  }
+
+  .calendar-actions .ghost-button {
+    font-size: 0.8rem;
   }
 }

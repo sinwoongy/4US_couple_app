@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { MapContainer, GeoJSON, useMap } from "react-leaflet";
 import type { GeoJsonObject, Feature } from "geojson";
 import L from "leaflet";
@@ -110,7 +110,6 @@ export default function KoreaMapInner({
     name: string;
     feature: Feature;
   } | null>(null);
-  const [filteredSigungu, setFilteredSigungu] = useState<GeoJsonObject | null>(null);
   const [resetFlag, setResetFlag] = useState(false);
   const mapRef = useRef<LeafletMap | null>(null);
 
@@ -123,26 +122,31 @@ export default function KoreaMapInner({
       .then((data) => setSigunguGeoJSON(mergeSimpleCityDistricts(data)));
   }, []);
 
+  /*
+   * 선택한 시·도의 시·군·구 목록은 state가 아니라 렌더 시점에 계산한다.
+   * react-leaflet의 GeoJSON은 onEachFeature(=클릭 핸들러)를 레이어가 처음 생길 때
+   * 한 번만 연결하므로, 핸들러 안에서 sigunguGeoJSON을 읽으면 sido.json이 먼저
+   * 도착한 경우 영원히 null을 보게 된다(시·도 클릭 시 빈 지도 버그).
+   * 여기서 계산하면 sigungu.json이 늦게 와도 도착하는 즉시 다시 그려진다.
+   */
+  const filteredSigungu = useMemo<GeoJSON.FeatureCollection | null>(() => {
+    if (!selectedSido || !sigunguGeoJSON) return null;
+    const all = sigunguGeoJSON as GeoJSON.FeatureCollection;
+    return {
+      type: "FeatureCollection",
+      features: all.features.filter((f) =>
+        (f.properties as GeoFeatureProperties).code.startsWith(selectedSido.code),
+      ),
+    };
+  }, [selectedSido, sigunguGeoJSON]);
+
   const handleSidoClick = (feature: Feature) => {
     const props = feature.properties as GeoFeatureProperties;
     setSelectedSido({ code: props.code, name: props.name, feature });
-
-    if (sigunguGeoJSON) {
-      const all = sigunguGeoJSON as GeoJSON.FeatureCollection;
-      const filtered: GeoJSON.FeatureCollection = {
-        type: "FeatureCollection",
-        features: all.features.filter((f) => {
-          const p = f.properties as GeoFeatureProperties;
-          return p.code.startsWith(props.code);
-        }),
-      };
-      setFilteredSigungu(filtered);
-    }
   };
 
   const handleReset = () => {
     setSelectedSido(null);
-    setFilteredSigungu(null);
     setResetFlag((v) => !v);
   };
 

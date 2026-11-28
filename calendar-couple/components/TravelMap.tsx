@@ -84,22 +84,14 @@ export default function TravelMap({ roomCode }: Props) {
     : [];
 
   return (
-    <div className="map-wrapper" style={{ height: "calc(100vh - 200px)", minHeight: "500px" }}>
+    // 높이는 globals.css에서 반응형으로 처리(PC: 100vh-200px / 모바일: 100dvh-120px)
+    // sheet-open: 모바일 바텀시트가 열렸을 때 가려지는 범례를 CSS에서 숨기기 위한 표시
+    <div className={`map-wrapper${selectedSigungu ? " sheet-open" : ""}`}>
       {error && (
-        <div
-          style={{
-            position: "absolute", top: 16, left: "50%", transform: "translateX(-50%)",
-            zIndex: 9999, background: "#FEE2E2", border: "1px solid #FCA5A5",
-            borderRadius: 8, padding: "10px 16px", fontSize: 13, color: "#991B1B",
-            display: "flex", alignItems: "center", gap: 8, maxWidth: 400,
-          }}
-        >
+        <div className="map-error-toast">
           <span>⚠️</span>
           <span>{error}</span>
-          <button
-            onClick={() => setError(null)}
-            style={{ marginLeft: "auto", background: "none", border: "none", cursor: "pointer", color: "#991B1B", fontWeight: 700 }}
-          >
+          <button onClick={() => setError(null)} aria-label="오류 닫기">
             ×
           </button>
         </div>

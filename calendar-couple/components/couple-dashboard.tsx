@@ -187,6 +187,21 @@ function CalendarMonth({
                     <div className="event-pill more">+{dayEvents.length - 3}개 더 보기</div>
                   ) : null}
                 </div>
+                {/*
+                  모바일 전용 점 요약. day-events와 함께 항상 렌더하고
+                  CSS 미디어쿼리로 둘 중 하나만 노출한다(하이드레이션 안전).
+                  상세 내용은 날짜를 눌러 Day View에서 확인.
+                */}
+                <div className="day-dots">
+                  {dayEvents.slice(0, 4).map((event) => (
+                    <span
+                      className="day-dot"
+                      key={event.id}
+                      style={getEventColorStyle(event.color)}
+                    />
+                  ))}
+                  {dayEvents.length > 4 ? <span className="day-dot more" /> : null}
+                </div>
               </button>
             );
           })}
@@ -333,6 +348,24 @@ export function CoupleDashboard() {
   };
 
   const handleSelectDate = (date: string) => {
+    /*
+     * 모바일에서는 날짜 칸이 점 요약만 보여주므로, 탭했을 때 곧바로 입력 폼을
+     * 여는 대신 날짜만 선택해 아래 Day View에 그 날 일정을 펼친다.
+     * (추가는 헤더의 "Quick Add 열기" 버튼으로)
+     * 렌더가 아니라 핸들러 안에서만 화면 폭을 읽으므로 하이드레이션과 무관하다.
+     */
+    const isMobile =
+      typeof window !== "undefined" && window.matchMedia("(max-width: 768px)").matches;
+
+    if (isMobile) {
+      setEditingEventId(null);
+      setSelectedDate(date);
+      setNewEventDate(date);
+      setIsQuickAddOpen(false);
+      setEventFeedback(null);
+      return;
+    }
+
     openCreateFormForDate(date);
     setEventFeedback({
       tone: "info",
@@ -675,41 +708,25 @@ export function CoupleDashboard() {
         </div>
       </section>
 
-      {/* 탭 네비게이션 */}
-      <div style={{ display: "flex", gap: "8px", marginBottom: "20px" }}>
+      {/* 탭 네비게이션 — 모바일에서는 상단 고정(sticky), 스타일은 globals.css */}
+      <nav className="tab-nav">
         <button
           type="button"
           onClick={() => setActiveTab("calendar")}
-          style={{
-            padding: "10px 24px",
-            borderRadius: "999px",
-            border: "1px solid var(--line)",
-            background: activeTab === "calendar" ? "var(--primary)" : "var(--card)",
-            color: activeTab === "calendar" ? "white" : "var(--text)",
-            fontWeight: 700,
-            cursor: "pointer",
-            transition: "all 0.15s ease",
-          }}
+          className={`tab-button ${activeTab === "calendar" ? "active" : ""}`}
+          aria-pressed={activeTab === "calendar"}
         >
           📅 캘린더
         </button>
         <button
           type="button"
           onClick={() => setActiveTab("map")}
-          style={{
-            padding: "10px 24px",
-            borderRadius: "999px",
-            border: "1px solid var(--line)",
-            background: activeTab === "map" ? "var(--primary)" : "var(--card)",
-            color: activeTab === "map" ? "white" : "var(--text)",
-            fontWeight: 700,
-            cursor: "pointer",
-            transition: "all 0.15s ease",
-          }}
+          className={`tab-button ${activeTab === "map" ? "active" : ""}`}
+          aria-pressed={activeTab === "map"}
         >
           🗺️ 여행 지도
         </button>
-      </div>
+      </nav>
 
       {activeTab === "map" && (
         <TravelMap roomCode={activeRoomCode} />
@@ -718,7 +735,8 @@ export function CoupleDashboard() {
       {activeTab === "calendar" && (
       <section className="dashboard-grid">
         <div className="side-column">
-          <section className="panel">
+          {/* panel-* 클래스는 모바일에서 CSS order로 순서를 바꾸기 위한 훅 */}
+          <section className="panel panel-couple">
             <p className="eyebrow">D-Day</p>
             <h2>커플 기본 정보</h2>
             <form className="field-grid" onSubmit={handleCoupleDetailsSave}>
@@ -767,7 +785,7 @@ export function CoupleDashboard() {
             <FeedbackBanner message={detailsFeedback} />
           </section>
 
-          <section className="panel">
+          <section className="panel panel-dayview">
             <p className="eyebrow">Day View</p>
             <h2>{formatSelectedDateLabel(selectedDate)} 일정</h2>
             {selectedDateEvents.length === 0 ? (
@@ -831,7 +849,7 @@ export function CoupleDashboard() {
 
           <FeedbackBanner message={eventFeedback} />
 
-          <section className="panel">
+          <section className="panel panel-allevents">
             <p className="eyebrow">Shared Events</p>
             <h2>{coupleTitle}의 전체 일정</h2>
 
