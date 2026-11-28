@@ -8,6 +8,8 @@ import RecordsPanel from "./RecordsPanel/RecordsPanel";
 
 interface Props {
   roomCode: string;
+  // 대시보드의 "다시 시도" 버튼이 누를 때마다 바뀌어 재연결을 트리거
+  retryKey?: number;
 }
 
 function countUniquePeriods(trips: Trip[]): number {
@@ -15,7 +17,7 @@ function countUniquePeriods(trips: Trip[]): number {
   return periods.size;
 }
 
-export default function TravelMap({ roomCode }: Props) {
+export default function TravelMap({ roomCode, retryKey = 0 }: Props) {
   const [trips, setTrips] = useState<Trip[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [selectedSigungu, setSelectedSigungu] = useState<{
@@ -26,13 +28,18 @@ export default function TravelMap({ roomCode }: Props) {
   } | null>(null);
 
   useEffect(() => {
+    // 연결 상태 안내는 대시보드 상단 배너가 맡으므로 여기선 목록만 받는다
     const unsub = subscribeToTrips(roomCode, setTrips);
     return unsub;
-  }, [roomCode]);
+  }, [roomCode, retryKey]);
 
+  // 저장 직후 재조회. 실시간 이벤트가 곧 다시 반영하므로 실패해도 저장 자체는 성공으로 본다.
   const refreshTrips = async () => {
-    const updated = await fetchTrips(roomCode);
-    setTrips(updated);
+    try {
+      setTrips(await fetchTrips(roomCode));
+    } catch {
+      // 무시 — 저장은 이미 끝났고, 연결 상태는 구독 쪽에서 처리
+    }
   };
 
   const getSidoVisitCount = (sidoCode: string) =>

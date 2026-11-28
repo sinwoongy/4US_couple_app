@@ -1,9 +1,18 @@
 import type { RealtimeChannel } from "@supabase/supabase-js";
-import { getSupabaseBrowserClient } from "@/lib/supabase";
+import {
+  getSupabaseBrowserClient,
+  OFFLINE_RETRY_MS,
+  readCache,
+  toFriendlyError,
+  writeCache,
+  type SyncStatus,
+} from "@/lib/supabase";
 import type { Trip } from "@/lib/types";
 
 const FALLBACK_TRIPS_KEY = (roomCode: string) => `couple-trips-fallback:${roomCode}`;
 const FALLBACK_SYNC_EVENT = "couple-trips-sync";
+// 서버에서 마지막으로 받은 목록 (오프라인 시 읽기 전용으로 표시)
+const CACHE_TRIPS_KEY = (roomCode: string) => `couple-trips-cache:${roomCode}`;
 
 type TripRow = {
   id: string;
@@ -60,17 +69,18 @@ function writeFallbackTrips(roomCode: string, trips: Trip[]) {
   window.dispatchEvent(new CustomEvent(FALLBACK_SYNC_EVENT, { detail: roomCode }));
 }
 
-// couple 행이 없으면 생성 후 id 반환
+// couple 행이 없으면 생성 후 id 반환. 서버 오류는 한국어 Error로 던진다.
 async function ensureAndGetCoupleId(roomCode: string): Promise<string | null> {
   const supabase = getSupabaseBrowserClient();
   if (!supabase) return null;
 
-  const { data: existing } = await supabase
+  const { data: existing, error: selectError } = await supabase
     .from("couples")
     .select("id")
     .eq("invite_code", roomCode)
     .maybeSingle();
 
+  if (selectError) throw toFriendlyError(selectError);
   if (existing?.id) return existing.id;
 
   const { data: inserted, error } = await supabase
@@ -79,14 +89,15 @@ async function ensureAndGetCoupleId(roomCode: string): Promise<string | null> {
     .select("id")
     .single();
 
-  if (error) {
-    console.error("[trip-store] couple 생성 실패:", error.message);
-    return null;
-  }
+  if (error) throw toFriendlyError(error);
   return inserted?.id ?? null;
 }
 
-// trips 목록 직접 조회
+/**
+ * trips 목록 직접 조회.
+ * 실패 시 빈 배열이 아니라 오류를 던진다 — 빈 배열을 돌려주면
+ * 연결이 잠깐 끊겼을 때 지도 색칠이 전부 사라져 보이기 때문.
+ */
 export async function fetchTrips(roomCode: string): Promise<Trip[]> {
   const supabase = getSupabaseBrowserClient();
   if (!supabase) return readFallbackTrips(roomCode);
@@ -100,20 +111,22 @@ export async function fetchTrips(roomCode: string): Promise<Trip[]> {
     .eq("couple_id", coupleId)
     .order("date_from", { ascending: false });
 
-  if (error) {
-    console.error("[trip-store] trips 조회 실패:", error.message);
-    return [];
-  }
-  return (data ?? []).map(mapTripRow);
+  if (error) throw toFriendlyError(error);
+
+  const trips = (data ?? []).map(mapTripRow);
+  writeCache(CACHE_TRIPS_KEY(roomCode), trips);
+  return trips;
 }
 
 export function subscribeToTrips(
   roomCode: string,
   onChange: (trips: Trip[]) => void,
+  onStatus: (status: SyncStatus) => void = () => {},
 ): () => void {
   const supabase = getSupabaseBrowserClient();
 
   if (!supabase) {
+    onStatus("local");
     onChange(readFallbackTrips(roomCode));
     const storageListener = (e: StorageEvent) => {
       if (e.key === FALLBACK_TRIPS_KEY(roomCode)) onChange(readFallbackTrips(roomCode));
@@ -130,31 +143,76 @@ export function subscribeToTrips(
   }
 
   let channel: RealtimeChannel | null = null;
+  let retryTimer: ReturnType<typeof setTimeout> | null = null;
   let active = true;
 
-  const syncTrips = async () => {
-    const trips = await fetchTrips(roomCode);
-    if (active) onChange(trips);
+  // 연결 실패: 캐시를 보여주고 일정 시간 뒤 자동 재시도
+  const goOffline = (error: unknown) => {
+    if (!active) return;
+    console.warn("[trip-store] 서버 연결 실패:", error);
+
+    const cached = readCache<Trip[]>(CACHE_TRIPS_KEY(roomCode));
+    if (cached) onChange(cached);
+
+    onStatus("offline");
+    if (!retryTimer) {
+      retryTimer = setTimeout(() => {
+        retryTimer = null;
+        void connect();
+      }, OFFLINE_RETRY_MS);
+    }
   };
 
-  void (async () => {
-    const coupleId = await ensureAndGetCoupleId(roomCode);
-    if (!coupleId || !active) return;
+  const syncTrips = async () => {
+    try {
+      const trips = await fetchTrips(roomCode);
+      if (active) {
+        onChange(trips);
+        onStatus("connected");
+      }
+    } catch (error) {
+      goOffline(error);
+    }
+  };
 
-    await syncTrips();
+  const connect = async () => {
+    if (!active) return;
+    onStatus("connecting");
 
-    channel = supabase
-      .channel(`couple-room:${roomCode}:trips`)
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "trips", filter: `couple_id=eq.${coupleId}` },
-        syncTrips,
-      )
-      .subscribe();
-  })();
+    try {
+      const coupleId = await ensureAndGetCoupleId(roomCode);
+      if (!coupleId || !active) return;
+
+      await syncTrips();
+
+      channel ??= supabase
+        .channel(`couple-room:${roomCode}:trips`)
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "trips", filter: `couple_id=eq.${coupleId}` },
+          syncTrips,
+        )
+        .subscribe();
+    } catch (error) {
+      goOffline(error);
+    }
+  };
+
+  const handleOnline = () => {
+    if (retryTimer) {
+      clearTimeout(retryTimer);
+      retryTimer = null;
+    }
+    void connect();
+  };
+  window.addEventListener("online", handleOnline);
+
+  void connect();
 
   return () => {
     active = false;
+    window.removeEventListener("online", handleOnline);
+    if (retryTimer) clearTimeout(retryTimer);
     if (channel) void supabase.removeChannel(channel);
   };
 }
@@ -190,7 +248,7 @@ export async function addTrip(roomCode: string, payload: TripPayload): Promise<v
     created_by: "me",
   });
 
-  if (error) throw new Error(error.message);
+  if (error) throw toFriendlyError(error);
 }
 
 export async function updateTrip(
@@ -230,7 +288,7 @@ export async function updateTrip(
     .eq("id", tripId)
     .eq("couple_id", coupleId);
 
-  if (error) throw new Error(error.message);
+  if (error) throw toFriendlyError(error);
 }
 
 export async function deleteTrip(roomCode: string, tripId: string): Promise<void> {
@@ -254,5 +312,5 @@ export async function deleteTrip(roomCode: string, tripId: string): Promise<void
     .eq("id", tripId)
     .eq("couple_id", coupleId);
 
-  if (error) throw new Error(error.message);
+  if (error) throw toFriendlyError(error);
 }

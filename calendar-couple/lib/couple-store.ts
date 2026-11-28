@@ -1,5 +1,12 @@
 import type { RealtimeChannel } from "@supabase/supabase-js";
-import { getSupabaseBrowserClient } from "@/lib/supabase";
+import {
+  getSupabaseBrowserClient,
+  OFFLINE_RETRY_MS,
+  readCache,
+  toFriendlyError,
+  writeCache,
+  type SyncStatus,
+} from "@/lib/supabase";
 import type { CalendarEvent, CoupleState } from "@/lib/types";
 
 const FALLBACK_SYNC_EVENT = "couple-calendar-sync";
@@ -45,6 +52,11 @@ export function createEmptyCoupleState(): CoupleState {
 
 function getFallbackStorageKey(roomCode: string) {
   return `couple-calendar-fallback:${roomCode}`;
+}
+
+// 서버에서 마지막으로 받은 상태 (오프라인 시 읽기 전용으로 표시)
+function getCacheKey(roomCode: string) {
+  return `couple-calendar-cache:${roomCode}`;
 }
 
 function mapEventRow(event: EventRow): CalendarEvent {
@@ -136,7 +148,7 @@ async function ensureCoupleByInviteCode(roomCode: string) {
     .maybeSingle();
 
   if (existingError) {
-    throw existingError;
+    throw toFriendlyError(existingError);
   }
 
   if (existingCouple) {
@@ -152,7 +164,7 @@ async function ensureCoupleByInviteCode(roomCode: string) {
     .single();
 
   if (insertError) {
-    throw insertError;
+    throw toFriendlyError(insertError);
   }
 
   return insertedCouple as CoupleRow;
@@ -180,7 +192,7 @@ async function fetchCoupleState(roomCode: string) {
     .order("start_time", { ascending: true });
 
   if (eventsError) {
-    throw eventsError;
+    throw toFriendlyError(eventsError);
   }
 
   return mapCoupleState(couple, (events ?? []) as EventRow[]);
@@ -189,10 +201,12 @@ async function fetchCoupleState(roomCode: string) {
 export function subscribeToCoupleRoom(
   roomCode: string,
   onChange: (state: CoupleState) => void,
+  onStatus: (status: SyncStatus) => void = () => {},
 ) {
   const supabase = getSupabaseBrowserClient();
 
   if (!supabase) {
+    onStatus("local");
     const nextState = readFallbackState(roomCode);
     onChange(nextState);
 
@@ -220,28 +234,42 @@ export function subscribeToCoupleRoom(
 
   let coupleChannel: RealtimeChannel | null = null;
   let eventsChannel: RealtimeChannel | null = null;
+  let retryTimer: ReturnType<typeof setTimeout> | null = null;
   let active = true;
+
+  // 연결 실패 처리: 캐시가 있으면 보여주고, 일정 시간 뒤 자동 재시도
+  const goOffline = (error: unknown) => {
+    if (!active) return;
+    console.warn("[couple-store] 서버 연결 실패:", error);
+
+    const cached = readCache<Partial<CoupleState>>(getCacheKey(roomCode));
+    if (cached) onChange(normalizeFallbackState(cached));
+
+    onStatus("offline");
+    if (!retryTimer) {
+      retryTimer = setTimeout(() => {
+        retryTimer = null;
+        void connect();
+      }, OFFLINE_RETRY_MS);
+    }
+  };
 
   const syncState = async () => {
     try {
       const nextState = await fetchCoupleState(roomCode);
 
       if (active) {
+        writeCache(getCacheKey(roomCode), nextState);
         onChange(nextState);
+        onStatus("connected");
       }
     } catch (error) {
-      console.error("Failed to sync couple room", error);
+      goOffline(error);
     }
   };
 
-  void (async () => {
-    const couple = await ensureCoupleByInviteCode(roomCode);
-
-    if (!couple || !active) {
-      return;
-    }
-
-    await syncState();
+  const subscribeChannels = (coupleId: string) => {
+    if (coupleChannel || eventsChannel) return;
 
     coupleChannel = supabase
       .channel(`couple-room:${roomCode}:couple`)
@@ -251,7 +279,7 @@ export function subscribeToCoupleRoom(
           event: "*",
           schema: "public",
           table: "couples",
-          filter: `id=eq.${couple.id}`,
+          filter: `id=eq.${coupleId}`,
         },
         syncState,
       )
@@ -265,15 +293,50 @@ export function subscribeToCoupleRoom(
           event: "*",
           schema: "public",
           table: "events",
-          filter: `couple_id=eq.${couple.id}`,
+          filter: `couple_id=eq.${coupleId}`,
         },
         syncState,
       )
       .subscribe();
-  })();
+  };
+
+  const connect = async () => {
+    if (!active) return;
+    onStatus("connecting");
+
+    try {
+      const couple = await ensureCoupleByInviteCode(roomCode);
+
+      if (!couple || !active) {
+        return;
+      }
+
+      await syncState();
+      subscribeChannels(couple.id);
+    } catch (error) {
+      goOffline(error);
+    }
+  };
+
+  // 브라우저가 다시 온라인이 되면 기다리지 않고 바로 재시도
+  const handleOnline = () => {
+    if (retryTimer) {
+      clearTimeout(retryTimer);
+      retryTimer = null;
+    }
+    void connect();
+  };
+  window.addEventListener("online", handleOnline);
+
+  void connect();
 
   return () => {
     active = false;
+    window.removeEventListener("online", handleOnline);
+
+    if (retryTimer) {
+      clearTimeout(retryTimer);
+    }
 
     if (coupleChannel) {
       void supabase.removeChannel(coupleChannel);
@@ -307,7 +370,7 @@ export async function updateCoupleDetails(
     return;
   }
 
-  await supabase
+  const { error } = await supabase
     .from("couples")
     .update({
       partner_one_name: payload.partnerOneName,
@@ -316,6 +379,8 @@ export async function updateCoupleDetails(
       updated_at: new Date().toISOString(),
     })
     .eq("id", couple.id);
+
+  if (error) throw toFriendlyError(error);
 }
 
 export async function createEvent(roomCode: string, payload: CreateEventPayload) {
@@ -350,7 +415,7 @@ export async function createEvent(roomCode: string, payload: CreateEventPayload)
     return;
   }
 
-  await supabase.from("events").insert({
+  const { error } = await supabase.from("events").insert({
     couple_id: couple.id,
     title: payload.title,
     date: payload.date,
@@ -360,6 +425,8 @@ export async function createEvent(roomCode: string, payload: CreateEventPayload)
     start_time: payload.startTime || null,
     end_time: payload.endTime || null,
   });
+
+  if (error) throw toFriendlyError(error);
 }
 
 export async function updateEvent(
@@ -398,7 +465,7 @@ export async function updateEvent(
     return;
   }
 
-  await supabase
+  const { error } = await supabase
     .from("events")
     .update({
       title: payload.title,
@@ -411,6 +478,8 @@ export async function updateEvent(
     })
     .eq("id", eventId)
     .eq("couple_id", couple.id);
+
+  if (error) throw toFriendlyError(error);
 }
 
 export async function deleteEvent(roomCode: string, eventId: string) {
@@ -432,5 +501,11 @@ export async function deleteEvent(roomCode: string, eventId: string) {
     return;
   }
 
-  await supabase.from("events").delete().eq("id", eventId).eq("couple_id", couple.id);
+  const { error } = await supabase
+    .from("events")
+    .delete()
+    .eq("id", eventId)
+    .eq("couple_id", couple.id);
+
+  if (error) throw toFriendlyError(error);
 }

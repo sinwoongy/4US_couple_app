@@ -9,6 +9,7 @@ import {
   updateCoupleDetails,
   updateEvent,
 } from "@/lib/couple-store";
+import type { SyncStatus } from "@/lib/supabase";
 import {
   buildCalendarDays,
   buildHalfHourOptions,
@@ -211,6 +212,33 @@ function CalendarMonth({
   );
 }
 
+const SYNC_STATUS_LABEL: Record<SyncStatus, string> = {
+  connecting: "연결 중…",
+  connected: "연결됨",
+  offline: "연결 실패",
+  local: "이 기기에만 저장",
+};
+
+/** 서버에 닿지 않을 때 상단에 띄우는 안내 + 수동 재시도 */
+function OfflineBanner({ hasData, onRetry }: { hasData: boolean; onRetry: () => void }) {
+  return (
+    <div role="alert" className="offline-banner">
+      <div>
+        <strong>서버에 연결할 수 없어요</strong>
+        <p>
+          {hasData
+            ? "마지막으로 불러온 내용을 보여주고 있어요. "
+            : ""}
+          연결되기 전까지는 새로 저장하거나 수정할 수 없어요. 30초마다 자동으로 다시 시도해요.
+        </p>
+      </div>
+      <button type="button" className="secondary-button" onClick={onRetry}>
+        다시 시도
+      </button>
+    </div>
+  );
+}
+
 function FeedbackBanner({
   message,
 }: {
@@ -231,7 +259,9 @@ export function CoupleDashboard() {
   const [activeTab, setActiveTab] = useState<"calendar" | "map">("calendar");
   const activeRoomCode = FIXED_ROOM_CODE;
   const [state, setState] = useState<CoupleState>(createEmptyCoupleState());
-  const [syncReady, setSyncReady] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>("connecting");
+  // 값이 바뀌면 구독을 새로 만들어 즉시 재연결한다 (다시 시도 버튼)
+  const [retryKey, setRetryKey] = useState(0);
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [selectedDate, setSelectedDate] = useState(toDateInputValue(new Date()));
   const [newEventTitle, setNewEventTitle] = useState("");
@@ -267,17 +297,14 @@ export function CoupleDashboard() {
   useEffect(() => {
     if (!activeRoomCode) {
       setState(createEmptyCoupleState());
-      setSyncReady(false);
+      setSyncStatus("connecting");
       return;
     }
 
-    const unsubscribe = subscribeToCoupleRoom(activeRoomCode, (nextState) => {
-      setState(nextState);
-      setSyncReady(true);
-    });
+    const unsubscribe = subscribeToCoupleRoom(activeRoomCode, setState, setSyncStatus);
 
     return unsubscribe;
-  }, [activeRoomCode]);
+  }, [activeRoomCode, retryKey]);
 
   const sortedEvents = useMemo(
     () => [...state.events].sort(compareCalendarEvents),
@@ -690,7 +717,9 @@ export function CoupleDashboard() {
           <div className="hero-stats">
             <div className="stat-card">
               <span>실시간 연결</span>
-              <strong>{syncReady ? "연결됨" : "대기 중"}</strong>
+              <strong className={`sync-status ${syncStatus}`}>
+                {SYNC_STATUS_LABEL[syncStatus]}
+              </strong>
             </div>
             <div className="stat-card">
               <span>D-Day</span>
@@ -707,6 +736,13 @@ export function CoupleDashboard() {
           </div>
         </div>
       </section>
+
+      {syncStatus === "offline" && (
+        <OfflineBanner
+          hasData={state.events.length > 0 || Boolean(state.partnerOneName)}
+          onRetry={() => setRetryKey((key) => key + 1)}
+        />
+      )}
 
       {/* 탭 네비게이션 — 모바일에서는 상단 고정(sticky), 스타일은 globals.css */}
       <nav className="tab-nav">
@@ -729,7 +765,7 @@ export function CoupleDashboard() {
       </nav>
 
       {activeTab === "map" && (
-        <TravelMap roomCode={activeRoomCode} />
+        <TravelMap roomCode={activeRoomCode} retryKey={retryKey} />
       )}
 
       {activeTab === "calendar" && (
