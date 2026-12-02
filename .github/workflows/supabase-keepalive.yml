@@ -1,0 +1,64 @@
+name: Supabase keep-alive
+
+on:
+  schedule:
+    # 월·목 03:17 UTC = 한국시간 12:17. 무료 플랜은 약 7일간 활동이 없으면 일시정지되므로
+    # 최대 간격이 4일이 되도록 주 2회 실행한다. (정각을 피해 GitHub 혼잡 시간대 지연을 줄임)
+    - cron: '17 3 * * 1,4'
+  workflow_dispatch:
+
+# 저장소 접근 권한이 필요 없는 작업이다.
+permissions: {}
+
+# 실행이 겹쳐도 쌓이지 않게 한다.
+concurrency:
+  group: supabase-keepalive
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping Supabase
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          set -euo pipefail
+
+          # 1) 시크릿 확인
+          if [ -z "${SUPABASE_URL:-}" ] || [ -z "${SUPABASE_ANON_KEY:-}" ]; then
+            echo "::error::SUPABASE_URL / SUPABASE_ANON_KEY 시크릿이 설정되지 않았어요 (Settings > Secrets and variables > Actions)"
+            exit 1
+          fi
+
+          # 2) 끝의 슬래시와 실수로 붙인 /rest/v1 제거
+          BASE="${SUPABASE_URL%/}"
+          BASE="${BASE%/rest/v1}"
+          BASE="${BASE%/}"
+
+          # 3) 실제 테이블을 한 줄 조회해서 DB 활동으로 기록되게 한다
+          rc=0
+          status=$(curl --silent --show-error --max-time 30 \
+            --retry 3 --retry-delay 15 --retry-all-errors \
+            -H "apikey: $SUPABASE_ANON_KEY" \
+            -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
+            -o /dev/null -w '%{http_code}' \
+            "$BASE/rest/v1/couples?select=id&limit=1") || rc=$?
+
+          # 4) 결과 판정
+          if [ "$rc" -ne 0 ]; then
+            echo "::error::Supabase에 연결하지 못했어요 (curl 종료 코드 $rc). 프로젝트가 일시정지됐을 수 있어요. Supabase 대시보드에서 Restore project로 재개해 주세요."
+            exit 1
+          fi
+
+          case "$status" in
+            2??)
+              echo "Supabase 응답 정상 (HTTP $status)"
+              ;;
+            *)
+              echo "::error::Supabase 응답 이상 (HTTP $status). 프로젝트가 일시정지됐거나 URL/키가 잘못됐을 수 있어요. Supabase 대시보드에서 프로젝트를 재개해 주세요."
+              exit 1
+              ;;
+          esac
