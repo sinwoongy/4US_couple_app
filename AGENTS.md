@@ -150,13 +150,10 @@ trips: id, couple_id (FK), sido, sido_code, sigungu, sigungu_code,
 ### 보안
 - [ ] Supabase Auth 로그인 (구글 로그인) — 현재 roomCode(`4us-minji`, 코드에 기본값 고정)만으로 구분
 - [ ] RLS 정책 강화 (Auth 연동 후) — 현재 `using (true)`로 주소만 알면 누구나 읽기/쓰기 가능
-- [ ] Supabase 무료 플랜 자동 일시정지 대비 — 정기 요청(GitHub Actions) 또는 Pro 전환 검토
-      (2026-11 일시정지 → Resume 완료, 2027-09-26까지 Resume 가능했음)
 
 ### 구조 / 코드 품질
-- [ ] `couple-dashboard.tsx`(약 900줄) 분리 — 캘린더 / 일정 입력 / 커플 정보 / 탭
 - [ ] 오프라인 중 저장 지원(임시 저장 후 재연결 시 동기화) — 현재는 읽기 전용 캐시만 제공
-- [ ] 옛 커플 방 `sinwoong-minji` 행 정리 여부 결정 (일정은 `4us-minji`로 이전 완료, 빈 방만 남음)
+- [ ] 옛 커플 방 `sinwoong-minji` 삭제 — couples 테이블엔 delete 정책이 없어(의도된 보안) 대시보드 SQL Editor에서 직접 실행 필요
 
 ### 기능
 - [ ] 사진 업로드 (Supabase Storage)
@@ -165,6 +162,9 @@ trips: id, couple_id (FK), sido, sido_code, sigungu, sigungu_code,
 - [ ] PWA 설정 (홈 화면 아이콘, 앱처럼 실행)
 
 ### 완료
+- [x] Supabase 자동 일시정지 방지 — GitHub Actions `supabase-keepalive.yml` (월·목 12:17 KST, 시크릿 SUPABASE_URL / SUPABASE_ANON_KEY)
+      주의: 공개 저장소는 60일간 커밋이 없으면 예약 워크플로가 꺼짐 → GitHub 메일 오면 Actions 탭에서 다시 켜기
+- [x] `couple-dashboard.tsx` 분리 (965줄 → 183줄 + `components/dashboard/` 훅 2개·컴포넌트 8개)
 - [x] 여행 지도 검색 탭 — 달력 기간 검색, 시·도/시·군·구·키워드·태그·별점 필터, 결과 건수, 상세 보기, 지도에서 보기
 - [x] Vercel 배포 (main 푸시 시 자동 배포)
 - [x] 모바일 반응형 대응 (768px 이하 레이아웃, 지도 바텀시트)
