@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { Trip } from "@/lib/types";
-import { subscribeToTrips, fetchTrips, addTrip, updateTrip, deleteTrip } from "@/lib/trip-store";
+import { subscribeToTrips, fetchTrips, addTrip, updateTrip, deleteTrip, type TripPayload } from "@/lib/trip-store";
 import KoreaMap from "./KoreaMap/KoreaMap";
 import RecordsPanel from "./RecordsPanel/RecordsPanel";
 import TripSearch from "./TripSearch/TripSearch";
@@ -70,7 +70,7 @@ export default function TravelMap({ roomCode, retryKey = 0 }: Props) {
     setSelectedSigungu({ code: sigunguCode, name: sigunguName, sidoCode, sidoName });
   };
 
-  const handleAdd = async (payload: Omit<Trip, "id" | "createdAt" | "createdBy">) => {
+  const handleAdd = async (payload: TripPayload) => {
     try {
       setError(null);
       await addTrip(roomCode, payload);
@@ -82,7 +82,7 @@ export default function TravelMap({ roomCode, retryKey = 0 }: Props) {
 
   const handleUpdate = async (
     id: string,
-    payload: Omit<Trip, "id" | "createdAt" | "createdBy">,
+    payload: TripPayload,
   ) => {
     try {
       setError(null);

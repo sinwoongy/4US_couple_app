@@ -2,6 +2,7 @@
 
 import { useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import type { Trip } from "@/lib/types";
+import type { TripPayload } from "@/lib/trip-store";
 import TripCard from "./TripCard";
 import AddTripModal from "./AddTripModal";
 
@@ -19,8 +20,8 @@ interface Props {
   sigunguCode: string;
   sigunguName: string;
   trips: Trip[];
-  onAdd: (trip: Omit<Trip, "id" | "createdAt" | "createdBy">) => void;
-  onUpdate: (id: string, trip: Omit<Trip, "id" | "createdAt" | "createdBy">) => void;
+  onAdd: (trip: TripPayload) => void;
+  onUpdate: (id: string, trip: TripPayload) => void;
   onDelete: (id: string) => void;
   onClose: () => void;
 }

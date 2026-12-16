@@ -94,3 +94,18 @@ create policy "Public trips read" on public.trips for select using (true);
 create policy "Public trips write" on public.trips for insert with check (true);
 create policy "Public trips update" on public.trips for update using (true) with check (true);
 create policy "Public trips delete" on public.trips for delete using (true);
+
+-- ── 사진 업로드 (trips.photos + Storage 버킷) ─────────────────────
+alter table public.trips add column if not exists photos text[] not null default '{}';
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('trip-photos', 'trip-photos', true, 5242880, array['image/jpeg','image/png','image/webp'])
+on conflict (id) do nothing;
+
+-- 데모용 공개 정책 (trips와 동일 수준). Auth 연동 시 강화 필요.
+drop policy if exists "Public trip photos read" on storage.objects;
+drop policy if exists "Public trip photos insert" on storage.objects;
+drop policy if exists "Public trip photos delete" on storage.objects;
+create policy "Public trip photos read" on storage.objects for select using (bucket_id = 'trip-photos');
+create policy "Public trip photos insert" on storage.objects for insert with check (bucket_id = 'trip-photos');
+create policy "Public trip photos delete" on storage.objects for delete using (bucket_id = 'trip-photos');

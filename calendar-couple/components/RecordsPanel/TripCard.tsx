@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { Trip } from "@/lib/types";
+import { getPhotoUrl } from "@/lib/photo-store";
 
 interface Props {
   trip: Trip;
@@ -31,6 +32,7 @@ function StarRating({ rating }: { rating: number }) {
 
 export default function TripCard({ trip, onEdit, onDelete }: Props) {
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [viewing, setViewing] = useState<string | null>(null);
 
   return (
     <div className="bg-white rounded-2xl border border-gray-100 p-4 shadow-sm hover:shadow-md transition-shadow">
@@ -138,6 +140,32 @@ export default function TripCard({ trip, onEdit, onDelete }: Props) {
           </div>
         )}
       </div>
+
+      {trip.photos.length > 0 && (
+        <div className="grid grid-cols-3 gap-1.5 mt-3">
+          {trip.photos.map((path) => (
+            <button key={path} type="button" onClick={() => setViewing(path)}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={getPhotoUrl(path)}
+                alt="여행 사진"
+                loading="lazy"
+                className="w-full aspect-square object-cover rounded-lg hover:opacity-90"
+              />
+            </button>
+          ))}
+        </div>
+      )}
+
+      {viewing && (
+        <div
+          className="fixed inset-0 z-[10000] bg-black/80 flex items-center justify-center p-6"
+          onClick={() => setViewing(null)}
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={getPhotoUrl(viewing)} alt="여행 사진 크게 보기" className="max-w-full max-h-full rounded-lg" />
+        </div>
+      )}
 
       {trip.tags.length > 0 && (
         <div className="flex flex-wrap gap-1 mt-3">
