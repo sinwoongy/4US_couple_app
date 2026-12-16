@@ -1,7 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { Trip } from "@/lib/types";
+import { getPhotoUrl, isPhotoStorageAvailable, MAX_PHOTOS_PER_TRIP } from "@/lib/photo-store";
+import type { TripPayload } from "@/lib/trip-store";
 
 interface Props {
   sidoCode: string;
@@ -9,8 +11,8 @@ interface Props {
   sigunguCode: string;
   sigunguName: string;
   initialTrip?: Trip;
-  onAdd?: (trip: Omit<Trip, "id" | "createdAt" | "createdBy">) => void;
-  onUpdate?: (id: string, trip: Omit<Trip, "id" | "createdAt" | "createdBy">) => void;
+  onAdd?: (trip: TripPayload) => void;
+  onUpdate?: (id: string, trip: TripPayload) => void;
   onClose: () => void;
 }
 
@@ -75,6 +77,18 @@ export default function AddTripModal({
   const [rating, setRating] = useState(initialTrip?.rating ?? 0);
   const [tags, setTags] = useState<string[]>(initialTrip?.tags ?? []);
   const [customTag, setCustomTag] = useState("");
+  const [keptPhotos, setKeptPhotos] = useState<string[]>(initialTrip?.photos ?? []);
+  const [newFiles, setNewFiles] = useState<File[]>([]);
+  const photoEnabled = isPhotoStorageAvailable();
+  const previews = useMemo(() => newFiles.map((f) => URL.createObjectURL(f)), [newFiles]);
+  useEffect(() => () => previews.forEach((u) => URL.revokeObjectURL(u)), [previews]);
+  const photoCount = keptPhotos.length + newFiles.length;
+
+  const handlePickFiles = (list: FileList | null) => {
+    if (!list) return;
+    const images = Array.from(list).filter((f) => f.type.startsWith("image/"));
+    setNewFiles((prev) => [...prev, ...images].slice(0, MAX_PHOTOS_PER_TRIP - keptPhotos.length));
+  };
 
   const handleSingleDayToggle = (single: boolean) => {
     setIsSingleDay(single);
@@ -118,6 +132,8 @@ export default function AddTripModal({
       impression,
       rating,
       tags,
+      photos: keptPhotos,
+      newPhotos: newFiles,
     };
     if (isEditMode && onUpdate) {
       onUpdate(initialTrip!.id, payload);
@@ -277,6 +293,59 @@ export default function AddTripModal({
               </button>
             </div>
           </div>
+
+          {photoEnabled && (
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-2">
+                사진 ({photoCount}/{MAX_PHOTOS_PER_TRIP})
+              </label>
+              <div className="flex flex-wrap gap-2">
+                {keptPhotos.map((path) => (
+                  <div key={path} className="relative w-16 h-16">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={getPhotoUrl(path)} alt="" className="w-16 h-16 object-cover rounded-lg" />
+                    <button
+                      type="button"
+                      onClick={() => setKeptPhotos((prev) => prev.filter((p) => p !== path))}
+                      className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-gray-700 text-white text-xs leading-none"
+                      aria-label="사진 삭제"
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+                {previews.map((url, i) => (
+                  <div key={url} className="relative w-16 h-16">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={url} alt="" className="w-16 h-16 object-cover rounded-lg" />
+                    <button
+                      type="button"
+                      onClick={() => setNewFiles((prev) => prev.filter((_, idx) => idx !== i))}
+                      className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-gray-700 text-white text-xs leading-none"
+                      aria-label="사진 삭제"
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+                {photoCount < MAX_PHOTOS_PER_TRIP && (
+                  <label className="w-16 h-16 flex items-center justify-center rounded-lg border-2 border-dashed border-gray-300 text-gray-400 text-2xl cursor-pointer hover:border-indigo-400 hover:text-indigo-500">
+                    +
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      className="hidden"
+                      onChange={(e) => {
+                        handlePickFiles(e.target.files);
+                        e.target.value = "";
+                      }}
+                    />
+                  </label>
+                )}
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="map-modal-footer">

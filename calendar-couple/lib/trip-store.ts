@@ -8,6 +8,7 @@ import {
   type SyncStatus,
 } from "@/lib/supabase";
 import type { Trip } from "@/lib/types";
+import { deletePhotos, uploadPhotos } from "@/lib/photo-store";
 
 const FALLBACK_TRIPS_KEY = (roomCode: string) => `couple-trips-fallback:${roomCode}`;
 const FALLBACK_SYNC_EVENT = "couple-trips-sync";
@@ -28,11 +29,13 @@ type TripRow = {
   impression: string;
   rating: number;
   tags: string[];
+  photos: string[] | null;
   created_by: string;
   created_at: string;
 };
 
-export type TripPayload = Omit<Trip, "id" | "createdAt" | "createdBy">;
+// photos: 유지할 기존 사진 경로, newPhotos: 이번에 새로 올릴 파일
+export type TripPayload = Omit<Trip, "id" | "createdAt" | "createdBy"> & { newPhotos?: File[] };
 
 function mapTripRow(row: TripRow): Trip {
   return {
@@ -48,9 +51,15 @@ function mapTripRow(row: TripRow): Trip {
     impression: row.impression ?? "",
     rating: Number(row.rating),
     tags: row.tags ?? [],
+    photos: row.photos ?? [],
     createdBy: row.created_by ?? "",
     createdAt: row.created_at,
   };
+}
+
+function stripNewPhotos({ newPhotos: _ignored, ...rest }: TripPayload): Omit<TripPayload, "newPhotos"> {
+  void _ignored;
+  return rest;
 }
 
 function readFallbackTrips(roomCode: string): Trip[] {
@@ -223,7 +232,7 @@ export async function addTrip(roomCode: string, payload: TripPayload): Promise<v
   if (!supabase) {
     const trips = readFallbackTrips(roomCode);
     writeFallbackTrips(roomCode, [
-      { ...payload, id: crypto.randomUUID(), createdBy: "me", createdAt: new Date().toISOString() },
+      { ...stripNewPhotos(payload), id: crypto.randomUUID(), createdBy: "me", createdAt: new Date().toISOString() },
       ...trips,
     ]);
     return;
@@ -231,6 +240,8 @@ export async function addTrip(roomCode: string, payload: TripPayload): Promise<v
 
   const coupleId = await ensureAndGetCoupleId(roomCode);
   if (!coupleId) throw new Error("커플 ID를 가져올 수 없어요.");
+
+  const newPaths = await uploadPhotos(roomCode, payload.newPhotos ?? []);
 
   const { error } = await supabase.from("trips").insert({
     couple_id: coupleId,
@@ -245,10 +256,14 @@ export async function addTrip(roomCode: string, payload: TripPayload): Promise<v
     impression: payload.impression,
     rating: payload.rating,
     tags: payload.tags,
+    photos: [...payload.photos, ...newPaths],
     created_by: "me",
   });
 
-  if (error) throw toFriendlyError(error);
+  if (error) {
+    await deletePhotos(newPaths);
+    throw toFriendlyError(error);
+  }
 }
 
 export async function updateTrip(
@@ -262,13 +277,22 @@ export async function updateTrip(
     const trips = readFallbackTrips(roomCode);
     writeFallbackTrips(
       roomCode,
-      trips.map((t) => (t.id === tripId ? { ...t, ...payload } : t)),
+      trips.map((t) => (t.id === tripId ? { ...t, ...stripNewPhotos(payload) } : t)),
     );
     return;
   }
 
   const coupleId = await ensureAndGetCoupleId(roomCode);
   if (!coupleId) throw new Error("커플 ID를 가져올 수 없어요.");
+
+  const { data: current } = await supabase
+    .from("trips")
+    .select("photos")
+    .eq("id", tripId)
+    .eq("couple_id", coupleId)
+    .maybeSingle();
+  const oldPaths: string[] = current?.photos ?? [];
+  const newPaths = await uploadPhotos(roomCode, payload.newPhotos ?? []);
 
   const { error } = await supabase
     .from("trips")
@@ -284,11 +308,17 @@ export async function updateTrip(
       impression: payload.impression,
       rating: payload.rating,
       tags: payload.tags,
+      photos: [...payload.photos, ...newPaths],
     })
     .eq("id", tripId)
     .eq("couple_id", coupleId);
 
-  if (error) throw toFriendlyError(error);
+  if (error) {
+    await deletePhotos(newPaths);
+    throw toFriendlyError(error);
+  }
+  // 수정에서 제거된 사진 파일 정리
+  await deletePhotos(oldPaths.filter((p) => !payload.photos.includes(p)));
 }
 
 export async function deleteTrip(roomCode: string, tripId: string): Promise<void> {
@@ -306,6 +336,13 @@ export async function deleteTrip(roomCode: string, tripId: string): Promise<void
   const coupleId = await ensureAndGetCoupleId(roomCode);
   if (!coupleId) throw new Error("커플 ID를 가져올 수 없어요.");
 
+  const { data: current } = await supabase
+    .from("trips")
+    .select("photos")
+    .eq("id", tripId)
+    .eq("couple_id", coupleId)
+    .maybeSingle();
+
   const { error } = await supabase
     .from("trips")
     .delete()
@@ -313,4 +350,5 @@ export async function deleteTrip(roomCode: string, tripId: string): Promise<void
     .eq("couple_id", coupleId);
 
   if (error) throw toFriendlyError(error);
+  await deletePhotos(current?.photos ?? []);
 }

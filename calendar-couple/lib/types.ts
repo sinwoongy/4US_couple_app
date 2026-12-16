@@ -23,6 +23,7 @@ export type Trip = {
   impression: string;
   rating: number;
   tags: string[];
+  photos: string[]; // Storage 경로
   createdBy: string;
   createdAt: string;
 };
