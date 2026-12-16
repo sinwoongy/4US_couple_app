@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
-import type { Trip } from "@/lib/types";
+import type { ReviewAuthor, Trip, TripReview } from "@/lib/types";
 import TripCard from "./TripCard";
 import AddTripModal from "./AddTripModal";
 
@@ -23,6 +23,12 @@ interface Props {
   onUpdate: (id: string, trip: Omit<Trip, "id" | "createdAt" | "createdBy">) => void;
   onDelete: (id: string) => void;
   onClose: () => void;
+  reviews: TripReview[];
+  myAuthor: ReviewAuthor | null;
+  names: { one: string; two: string };
+  onPickMe: (author: ReviewAuthor) => void;
+  onSaveReview: (tripId: string, author: ReviewAuthor, payload: { rating: number; content: string }) => Promise<void>;
+  onDeleteReview: (reviewId: string) => Promise<void>;
 }
 
 export default function RecordsPanel({
@@ -35,6 +41,12 @@ export default function RecordsPanel({
   onUpdate,
   onDelete,
   onClose,
+  reviews,
+  myAuthor,
+  names,
+  onPickMe,
+  onSaveReview,
+  onDeleteReview,
 }: Props) {
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingTrip, setEditingTrip] = useState<Trip | null>(null);
@@ -133,6 +145,12 @@ export default function RecordsPanel({
                 trip={trip}
                 onEdit={(t) => setEditingTrip(t)}
                 onDelete={onDelete}
+                reviews={reviews.filter((r) => r.tripId === trip.id)}
+                myAuthor={myAuthor}
+                names={names}
+                onPickMe={onPickMe}
+                onSaveReview={onSaveReview}
+                onDeleteReview={onDeleteReview}
               />
             ))
           )}

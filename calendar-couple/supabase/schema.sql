@@ -94,3 +94,37 @@ create policy "Public trips read" on public.trips for select using (true);
 create policy "Public trips write" on public.trips for insert with check (true);
 create policy "Public trips update" on public.trips for update using (true) with check (true);
 create policy "Public trips delete" on public.trips for delete using (true);
+
+-- 여행 후기: trip 하나당 두 사람(one/two)이 각자 1개씩 작성
+create table if not exists public.trip_reviews (
+  id uuid primary key default gen_random_uuid(),
+  couple_id uuid not null references public.couples(id) on delete cascade,
+  trip_id uuid not null references public.trips(id) on delete cascade,
+  author text not null check (author in ('one', 'two')),
+  rating numeric(3,1) not null default 0,
+  content text not null default '',
+  created_at timestamptz not null default timezone('utc', now()),
+  updated_at timestamptz not null default timezone('utc', now()),
+  unique (trip_id, author)
+);
+
+alter table public.trip_reviews replica identity full;
+
+do $$
+begin
+  alter publication supabase_realtime add table public.trip_reviews;
+exception
+  when duplicate_object then null;
+end $$;
+
+alter table public.trip_reviews enable row level security;
+
+drop policy if exists "Public trip_reviews read" on public.trip_reviews;
+drop policy if exists "Public trip_reviews write" on public.trip_reviews;
+drop policy if exists "Public trip_reviews update" on public.trip_reviews;
+drop policy if exists "Public trip_reviews delete" on public.trip_reviews;
+
+create policy "Public trip_reviews read" on public.trip_reviews for select using (true);
+create policy "Public trip_reviews write" on public.trip_reviews for insert with check (true);
+create policy "Public trip_reviews update" on public.trip_reviews for update using (true) with check (true);
+create policy "Public trip_reviews delete" on public.trip_reviews for delete using (true);

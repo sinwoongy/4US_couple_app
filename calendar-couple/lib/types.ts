@@ -27,6 +27,19 @@ export type Trip = {
   createdAt: string;
 };
 
+export type ReviewAuthor = "one" | "two";
+
+// 여행 기록(Trip) 하나에 두 사람이 각자 남기는 후기
+export type TripReview = {
+  id: string;
+  tripId: string;
+  author: ReviewAuthor;
+  rating: number;
+  content: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
 export type GeoFeatureProperties = {
   code: string;
   name: string;

@@ -1,8 +1,16 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import type { Trip } from "@/lib/types";
+import type { ReviewAuthor, Trip, TripReview } from "@/lib/types";
 import { subscribeToTrips, fetchTrips, addTrip, updateTrip, deleteTrip } from "@/lib/trip-store";
+import {
+  subscribeToReviews,
+  saveReview,
+  deleteReview,
+  fetchReviews,
+  getMyAuthor,
+  setMyAuthor,
+} from "@/lib/review-store";
 import KoreaMap from "./KoreaMap/KoreaMap";
 import RecordsPanel from "./RecordsPanel/RecordsPanel";
 import TripSearch from "./TripSearch/TripSearch";
@@ -12,6 +20,7 @@ interface Props {
   roomCode: string;
   // 대시보드의 "다시 시도" 버튼이 누를 때마다 바뀌어 재연결을 트리거
   retryKey?: number;
+  partnerNames?: { one: string; two: string };
 }
 
 function countUniquePeriods(trips: Trip[]): number {
@@ -19,8 +28,14 @@ function countUniquePeriods(trips: Trip[]): number {
   return periods.size;
 }
 
-export default function TravelMap({ roomCode, retryKey = 0 }: Props) {
+export default function TravelMap({
+  roomCode,
+  retryKey = 0,
+  partnerNames = { one: "파트너 1", two: "파트너 2" },
+}: Props) {
   const [trips, setTrips] = useState<Trip[]>([]);
+  const [reviews, setReviews] = useState<TripReview[]>([]);
+  const [myAuthor, setMyAuthorState] = useState<ReviewAuthor | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [focusSido, setFocusSido] = useState<{ code: string; nonce: number } | null>(null);
   // 검색 패널 열림 여부와 필터는 TravelMap이 쥐고 있어 패널을 닫아도 유지된다
@@ -38,6 +53,40 @@ export default function TravelMap({ roomCode, retryKey = 0 }: Props) {
     const unsub = subscribeToTrips(roomCode, setTrips);
     return unsub;
   }, [roomCode, retryKey]);
+
+  useEffect(() => {
+    setMyAuthorState(getMyAuthor(roomCode));
+    return subscribeToReviews(roomCode, setReviews);
+  }, [roomCode, retryKey]);
+
+  const handlePickMe = (author: ReviewAuthor) => {
+    setMyAuthor(roomCode, author);
+    setMyAuthorState(author);
+  };
+
+  const handleSaveReview = async (
+    tripId: string,
+    author: ReviewAuthor,
+    payload: { rating: number; content: string },
+  ) => {
+    try {
+      setError(null);
+      await saveReview(roomCode, tripId, author, payload);
+      setReviews(await fetchReviews(roomCode));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "후기 저장에 실패했어요.");
+    }
+  };
+
+  const handleDeleteReview = async (reviewId: string) => {
+    try {
+      setError(null);
+      await deleteReview(roomCode, reviewId);
+      setReviews(await fetchReviews(roomCode));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "후기 삭제에 실패했어요.");
+    }
+  };
 
   // 저장 직후 재조회. 실시간 이벤트가 곧 다시 반영하므로 실패해도 저장 자체는 성공으로 본다.
   const refreshTrips = async () => {
@@ -181,6 +230,12 @@ export default function TravelMap({ roomCode, retryKey = 0 }: Props) {
           onUpdate={handleUpdate}
           onDelete={handleDelete}
           onClose={() => setSelectedSigungu(null)}
+          reviews={reviews}
+          myAuthor={myAuthor}
+          names={partnerNames}
+          onPickMe={handlePickMe}
+          onSaveReview={handleSaveReview}
+          onDeleteReview={handleDeleteReview}
         />
       )}
     </div>
