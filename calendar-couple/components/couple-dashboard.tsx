@@ -123,7 +123,14 @@ export function CoupleDashboard() {
       <DashboardTabs activeTab={activeTab} onChange={setActiveTab} />
 
       {activeTab === "map" && (
-        <TravelMap roomCode={activeRoomCode} retryKey={retryKey} />
+        <TravelMap
+          roomCode={activeRoomCode}
+          retryKey={retryKey}
+          partnerNames={{
+            one: state.partnerOneName || "한 사람",
+            two: state.partnerTwoName || "다른 사람",
+          }}
+        />
       )}
 
       {activeTab === "calendar" && (

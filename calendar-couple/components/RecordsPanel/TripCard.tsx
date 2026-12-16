@@ -1,12 +1,19 @@
 "use client";
 
 import { useState } from "react";
-import type { Trip } from "@/lib/types";
+import type { ReviewAuthor, Trip, TripReview } from "@/lib/types";
+import TripReviews from "./TripReviews";
 
 interface Props {
   trip: Trip;
   onEdit: (trip: Trip) => void;
   onDelete: (id: string) => void;
+  reviews: TripReview[];
+  myAuthor: ReviewAuthor | null;
+  names: { one: string; two: string };
+  onPickMe: (author: ReviewAuthor) => void;
+  onSaveReview: (tripId: string, author: ReviewAuthor, payload: { rating: number; content: string }) => Promise<void>;
+  onDeleteReview: (reviewId: string) => Promise<void>;
 }
 
 function StarRating({ rating }: { rating: number }) {
@@ -29,7 +36,17 @@ function StarRating({ rating }: { rating: number }) {
   );
 }
 
-export default function TripCard({ trip, onEdit, onDelete }: Props) {
+export default function TripCard({
+  trip,
+  onEdit,
+  onDelete,
+  reviews,
+  myAuthor,
+  names,
+  onPickMe,
+  onSaveReview,
+  onDeleteReview,
+}: Props) {
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   return (
@@ -151,6 +168,14 @@ export default function TripCard({ trip, onEdit, onDelete }: Props) {
           ))}
         </div>
       )}
+      <TripReviews
+        reviews={reviews}
+        myAuthor={myAuthor}
+        names={names}
+        onPickMe={onPickMe}
+        onSave={(author, payload) => onSaveReview(trip.id, author, payload)}
+        onDelete={onDeleteReview}
+      />
     </div>
   );
 }
