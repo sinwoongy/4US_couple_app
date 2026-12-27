@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { Trip } from "@/lib/types";
 import { subscribeToTrips, fetchTrips, addTrip, updateTrip, deleteTrip } from "@/lib/trip-store";
 import KoreaMap from "./KoreaMap/KoreaMap";
+import KakaoMapView from "./KakaoMap/KakaoMapView";
 import RecordsPanel from "./RecordsPanel/RecordsPanel";
 import TripSearch from "./TripSearch/TripSearch";
 import { EMPTY_TRIP_FILTER, countActiveFilters, type TripFilter } from "@/lib/trip-filter";
@@ -22,6 +23,8 @@ function countUniquePeriods(trips: Trip[]): number {
 export default function TravelMap({ roomCode, retryKey = 0 }: Props) {
   const [trips, setTrips] = useState<Trip[]>([]);
   const [error, setError] = useState<string | null>(null);
+  // 색칠 지도(Leaflet) ↔ 카카오 실제 지도 전환
+  const [view, setView] = useState<"color" | "kakao">("color");
   const [focusSido, setFocusSido] = useState<{ code: string; nonce: number } | null>(null);
   // 검색 패널 열림 여부와 필터는 TravelMap이 쥐고 있어 패널을 닫아도 유지된다
   const [searchOpen, setSearchOpen] = useState(false);
@@ -124,10 +127,31 @@ export default function TravelMap({ roomCode, retryKey = 0 }: Props) {
 
   const activeCount = countActiveFilters(filter);
 
+  const viewToggle = (
+    <div className="map-view-toggle" role="group" aria-label="지도 보기 방식">
+      <button type="button" aria-pressed={view === "color"} onClick={() => setView("color")}>
+        색칠 지도
+      </button>
+      <button type="button" aria-pressed={view === "kakao"} onClick={() => setView("kakao")}>
+        카카오맵
+      </button>
+    </div>
+  );
+
+  if (view === "kakao") {
+    return (
+      <div>
+        {viewToggle}
+        <KakaoMapView />
+      </div>
+    );
+  }
+
   return (
-    // 높이는 globals.css에서 반응형으로 처리(PC: 100vh-200px / 모바일: 100dvh-120px)
-    // sheet-open: 기록 패널이 열림 / search-open: 검색 패널이 열림 (CSS에서 컨트롤 위치 조정용)
-    <div
+    <div>
+      {viewToggle}
+      {/* 높이는 globals.css에서 반응형으로 처리. sheet-open: 기록 패널 열림 / search-open: 검색 패널 열림 */}
+      <div
       className={`map-wrapper${selectedSigungu ? " sheet-open" : ""}${searchOpen ? " search-open" : ""}`}
     >
       {error && (
@@ -183,6 +207,7 @@ export default function TravelMap({ roomCode, retryKey = 0 }: Props) {
           onClose={() => setSelectedSigungu(null)}
         />
       )}
+      </div>
     </div>
   );
 }
